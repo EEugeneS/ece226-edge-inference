@@ -1,0 +1,51 @@
+% Insert with \input after \appendix in the team's LaTeX source.
+% Author contribution for the main paper: Chaojie Ren designed and ran
+% the paired retrieval evaluation and analyzed its predictions.
+\section{Locker-code retrieval}
+\label{sec:locker-retrieval}
+
+\paragraph{Task.}
+We tested the two pretrained 2.7B checkpoints from Section~6 on an RTX
+5070 Ti Laptop GPU (FP16, batch size one). Each input was a synthetic
+building log. The model saw a worked example and three names with
+distinct four-digit codes, then completed a lookup for one name.
+We placed the target record at 10\%, 50\%, or 90\% of the input and
+the other records at 30\% and 70\%. We reused 20 seeds across nine
+conditions, giving both models the same 180 prompts. We scored the
+leading numeric answer in up to 12 greedy output tokens by exact match.
+
+\begin{table}[ht]
+  \centering\small
+  \begin{tabular}{@{}llrrrr@{}}
+    \hline
+    Input & Model & 10\% & 50\% & 90\% & All \\
+    \hline
+    1K & Mamba-2 & 14 & 9 & 20 & 43 \\
+       & T++ & 20 & 20 & 20 & 60 \\
+    4K & Mamba-2 & 7 & 3 & 15 & 25 \\
+       & T++ & 0 & 0 & 0 & 0 \\
+    8K & Mamba-2 & 0 & 0 & 0 & 0 \\
+       & T++ & 0 & 0 & 0 & 0 \\
+    \hline
+  \end{tabular}
+  \caption{Correct codes out of 20 at each target position and out of
+  60 overall per length. T++ denotes Transformer++. Input lengths are
+  1,024, 4,096, and 8,192 tokens.}
+  \label{tab:locker-retrieval}
+\end{table}
+
+\paragraph{Errors.}
+At 1K, Transformer++ recovered every code. At 4K, Mamba-2 recovered 25
+of 60, while none of the 60 Transformer++ completions contained a
+digit. All 52 Mamba-2 errors at 1K and 4K selected a code that appeared
+elsewhere in the prompt: 39 came from the other two records and 13
+from the worked example.
+
+\paragraph{Memory and interpretation.}
+At 8K, median per-request peak PyTorch allocation was 5.85~GiB for
+Mamba-2 and 8.19~GiB for Transformer++. Both scored zero. All 60
+Transformer++ outputs consisted of newlines. Only three Mamba-2
+outputs began with a parseable number, and all three were incorrect.
+These observations apply to this task and decoding setup. A target at
+90\% is closer to the final query and has no subsequent distractor
+record, so this design cannot isolate the effect of distance.
