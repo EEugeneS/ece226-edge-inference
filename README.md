@@ -28,7 +28,7 @@ We timed paired PG-19 continuations from Mamba-2 (2.703B parameters) and Transfo
 
 Times are cumulative from a resident model and GPU-ready input to the indicated output token becoming readable by the host. Decode throughput is 63 divided by the interval between tokens 1 and 64. Peak is the maximum active CUDA memory allocated by PyTorch during generation. Each cell is the median of ten book-level medians.
 
-At 8K, Mamba-2 produced the first token sooner on every book, and Transformer++ finished 64 tokens sooner on every book. Their median times at 16 tokens differed by about 1 ms. Mamba-2 used 2.36 GiB less peak memory. A separate 1K profiler request verified optimized Mamba-2 scan, convolution, and recurrent update operations, and FlashAttention prefill and cached decode for Transformer++. The two GPU experiments also differ in precision, model size and attention layout. They support within-device comparisons. Accuracy, retrieval and power consumption require separate measurements.
+At 8K, Mamba-2 produced the first token sooner on every book, and Transformer++ finished 64 tokens sooner on every book. Their median times at 16 tokens differed by about 1 ms. Mamba-2 used 2.36 GiB less peak memory. A separate 1K profiler request verified optimized Mamba-2 scan, convolution, and recurrent update operations, and FlashAttention prefill and cached decode for Transformer++. The two GPU experiments also differ in precision, model size and attention layout. They support within-device comparisons. The laptop retrieval experiment below measures exact-match accuracy. Power consumption remains unmeasured.
 
 ### Reproduce the pretrained benchmark
 
@@ -48,6 +48,39 @@ Set `EDGE_RUNTIME` to an absolute scratch directory to override the default unde
 
 [PG-19](https://github.com/google-deepmind/pg19) · [Mamba-2 checkpoint](https://huggingface.co/state-spaces/mamba2-2.7b) · [Transformer++ checkpoint](https://huggingface.co/state-spaces/transformerpp-2.7b)
 
+## Long-context retrieval on an RTX 5070 Ti Laptop GPU
+
+Chaojie Ren evaluated the same two pretrained checkpoints on 180 paired locker-code lookup prompts (360 predictions, FP16, batch one). Each row pools 20 seeds at each of three target positions. Each model generated at most 12 tokens per prompt.
+
+| Input tokens | Transformer++ exact matches | Mamba-2 exact matches |
+|---:|---:|---:|
+| 1,024 | 60/60 | 43/60 |
+| 4,096 | 0/60 | 25/60 |
+| 8,192 | 0/60 | 0/60 |
+
+At 4K, Transformer++ generated no digits on any of the 60 prompts. At 1K and 4K, all 52 Mamba-2 errors returned another code from the prompt. At 8K the median per-request peak PyTorch allocation was 5.85 GiB for Mamba-2 and 8.19 GiB for Transformer++. These figures refer to the laptop retrieval workload.
+
+At target positions 10%, 50%, and 90%, Mamba-2 scored 14/20, 9/20, and 20/20 at 1K, and 7/20, 3/20, and 15/20 at 4K. Both distractors precede the target at 90%, so the number of intervening records and the distance to the query vary together. [Accuracy by target position](retrieval/figures/retrieval-accuracy.png)
+
+### Reproduce the retrieval benchmark
+
+Run from the repository root on Linux x86-64 or WSL 2 with a CUDA-capable GPU. Use the Python 3.11 environment under `pretrained/.venv`. On a fresh checkout, initialize it with these commands:
+
+```sh
+python3.11 -m venv pretrained/.venv
+pretrained/.venv/bin/python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu128
+```
+
+```sh
+bash retrieval/work/install.sh
+bash retrieval/work/run.sh smoke
+bash retrieval/work/run.sh pilot
+bash retrieval/work/run.sh formal
+pretrained/.venv/bin/python retrieval/work/analyze_errors.py > retrieval/results/retrieval-errors.csv
+```
+
+The smoke test checks the 256- and 8,192-token paths for each checkpoint. The pilot uses ten 256-token inputs, with separate seeds for the formal evaluation. Each model runs in its own process. The formal run writes paired predictions, an accuracy table and the heatmap to `retrieval/results/`. The error analyzer verifies the prompt hashes and scores against the saved tokens, then reports the error counts and median per-request peak allocation.
+
 ## Paper and classroom talk
 
-[ACL-format working paper (PDF)](deliverables/ECE226_Edge_Architecture_Paper.pdf) · [Three-slide lightning talk (PowerPoint)](deliverables/ECE226_Edge_Lightning_Talk.pptx)
+[ACL-format working paper (PDF)](deliverables/ECE226_Edge_Architecture_Paper.pdf) · [Three-slide lightning talk (PowerPoint)](deliverables/ECE226_Edge_Lightning_Talk.pptx) · [Editable LaTeX for the retrieval appendix](deliverables/retrieval-section.tex)
